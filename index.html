@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Carbon Tracker</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --text: white;
+}
+
+.light {
+    --bg: #f1f5f9;
+    --card: white;
+    --text: black;
+}
+
+body {
+    font-family: Arial;
+    background: var(--bg);
+    color: var(--text);
+    text-align: center;
+    transition: 0.3s;
+}
+
+.container {
+    max-width: 400px;
+    margin: auto;
+    padding: 20px;
+    background: var(--card);
+    border-radius: 15px;
+}
+
+input, button {
+    width: 90%;
+    padding: 10px;
+    margin: 10px;
+    border-radius: 10px;
+    border: none;
+}
+
+button {
+    background: #22c55e;
+    color: white;
+    cursor: pointer;
+}
+
+.progress {
+    height: 10px;
+    background: #334155;
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.progress-bar {
+    height: 100%;
+    background: #22c55e;
+    width: 0%;
+    transition: 0.5s;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+    <h2>🌍 Smart Carbon Tracker</h2>
+
+    <button onclick="toggleTheme()">🌙 Toggle Theme</button>
+
+    <input type="number" id="km" placeholder="Travel (km/day)">
+    <input type="number" id="electricity" placeholder="Electricity (kWh/day)">
+    <input type="number" id="meals" placeholder="Meals/day">
+
+    <button onclick="calculate()">Calculate</button>
+
+    <h3 id="result"></h3>
+
+    <div class="progress">
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <canvas id="chart"></canvas>
+
+    <h4>🌱 Suggestions</h4>
+    <p id="tips"></p>
+
+    <h4>📊 Monthly Total</h4>
+    <p id="monthly"></p>
+</div>
+
+<script>
+let chart;
+
+async function getFactors() {
+    try {
+        let res = await fetch("https://ipapi.co/json/");
+        let data = await res.json();
+
+        let factor = data.country === "IN" ? 0.7 : 0.4;
+
+        return {
+            transport: 0.21,
+            electricity: factor,
+            food: 2.5
+        };
+    } catch {
+        return { transport: 0.21, electricity: 0.5, food: 2.5 };
+    }
+}
+
+function toggleTheme() {
+    document.body.classList.toggle("light");
+}
+
+async function calculate() {
+    let km = +document.getElementById("km").value || 0;
+    let elec = +document.getElementById("electricity").value || 0;
+    let meals = +document.getElementById("meals").value || 0;
+
+    let f = await getFactors();
+
+    let t = km * f.transport;
+    let e = elec * f.electricity;
+    let food = meals * f.food;
+
+    let total = t + e + food;
+
+    document.getElementById("result").innerHTML =
+        `Total: ${total.toFixed(2)} kg CO₂/day`;
+
+    let percent = Math.min((total / 10) * 100, 100);
+    document.getElementById("progressBar").style.width = percent + "%";
+
+    drawChart(t, e, food);
+
+    let prev = JSON.parse(localStorage.getItem("carbon")) || [];
+    prev.push(total);
+    localStorage.setItem("carbon", JSON.stringify(prev));
+
+    let monthly = prev.reduce((a,b)=>a+b,0);
+    document.getElementById("monthly").innerText =
+        monthly.toFixed(2) + " kg CO₂";
+
+    let tips = "";
+    if (t > e && t > food) tips = "🚗 Use public transport or bike!";
+    else if (e > t && e > food) tips = "💡 Save electricity!";
+    else tips = "🥗 Try plant-based meals!";
+
+    document.getElementById("tips").innerText = tips;
+}
+
+function drawChart(t,e,f) {
+    const ctx = document.getElementById("chart");
+
+    if (chart) chart.destroy();
+
+    chart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: ['Transport','Electricity','Food'],
+            datasets: [{
+                data: [t,e,f]
+            }]
+        }
+    });
+}
+</script>
+
+</body>
+</html>
